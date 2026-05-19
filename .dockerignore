@@ -1,0 +1,11 @@
+serve.ps1
+*.bat
+*.png
+*.jpg
+*.log
+*.md
+.git
+.gitignore
+.dockerignore
+.github
+PRD.md

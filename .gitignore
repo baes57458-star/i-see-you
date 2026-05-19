@@ -1,0 +1,18 @@
+# Local helper scripts (not for deployment)
+serve.ps1
+*.bat
+
+# Temporary / logs
+*.log
+*.tmp
+node_modules/
+.DS_Store
+Thumbs.db
+
+# Local environment
+.env
+.env.local
+
+# IDE
+.vscode/
+.idea/

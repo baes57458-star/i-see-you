@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>오목 (Gomoku)</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root {
+    --board-bg: #dcb35c;
+    --line: #3a2410;
+    --black: #1a1a1a;
+    --white: #f5f5f5;
+    --accent: #c0392b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #2c2620;
+    font-family: -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+    color: #eee;
+    padding: 20px;
+    gap: 14px;
+  }
+  h1 { margin: 0; font-size: 24px; letter-spacing: 2px; }
+  .warning {
+    max-width: 640px;
+    background: #5a3a2a;
+    border: 1px solid #8a5a3a;
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .warning code {
+    background: rgba(0,0,0,0.3);
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 12px;
+  }
+  .auth-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #3a342c;
+    padding: 8px 14px;
+    border-radius: 999px;
+    min-height: 48px;
+    min-width: 320px;
+    justify-content: center;
+  }
+  .auth-bar img.avatar {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    border: 2px solid #c0392b;
+  }
+  .auth-bar .name { font-weight: 600; }
+  .auth-bar .stats { font-size: 12px; color: #b8b0a4; }
+  .auth-bar .sep { color: #6a6055; }
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 16px;
+    background: #3a342c;
+    padding: 10px 18px;
+    border-radius: 999px;
+    min-height: 44px;
+  }
+  .turn-dot {
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    box-shadow: inset -2px -2px 4px rgba(0,0,0,0.3);
+  }
+  .turn-dot.black { background: radial-gradient(circle at 30% 30%, #555, #000); }
+  .turn-dot.white { background: radial-gradient(circle at 30% 30%, #fff, #aaa); }
+  .winner { color: var(--accent); font-weight: bold; }
+  .board-wrap {
+    position: relative;
+    background: var(--board-bg);
+    padding: 24px;
+    border-radius: 6px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+  }
+  canvas {
+    display: block;
+    cursor: crosshair;
+    touch-action: none;
+  }
+  .controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  button {
+    background: #4a4239;
+    color: #eee;
+    border: 1px solid #6a6055;
+    padding: 8px 18px;
+    border-radius: 6px;
+    font-size: 14px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.15s;
+  }
+  button:hover:not(:disabled) { background: #5a5145; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .mode {
+    display: flex;
+    gap: 4px;
+    background: #3a342c;
+    padding: 4px;
+    border-radius: 999px;
+  }
+  .mode button {
+    border: none;
+    background: transparent;
+    padding: 6px 14px;
+    border-radius: 999px;
+  }
+  .mode button.active { background: var(--accent); }
+  .footer { font-size: 12px; color: #888; margin-top: 8px; text-align: center; max-width: 600px; }
+  details { font-size: 13px; color: #b8b0a4; max-width: 640px; }
+  details summary { cursor: pointer; padding: 4px 0; }
+  details pre {
+    background: #1e1a16;
+    padding: 10px;
+    border-radius: 4px;
+    overflow-x: auto;
+    font-size: 12px;
+  }
+  #gsi-btn { display: flex; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <h1>오목 · GOMOKU</h1>
+
+  <div id="env-warning" class="warning hidden"></div>
+
+  <div class="auth-bar" id="auth-bar">
+    <div id="gsi-btn"></div>
+    <img class="avatar hidden" id="avatar" alt="">
+    <span class="name hidden" id="user-name"></span>
+    <span class="sep hidden" id="sep1">·</span>
+    <span class="stats hidden" id="user-stats"></span>
+    <button id="swap-color" class="hidden">색 바꾸기</button>
+    <button id="signout" class="hidden">로그아웃</button>
+  </div>
+
+  <div class="mode" role="tablist" aria-label="게임 모드">
+    <button id="mode-pvp" class="active">2인 플레이</button>
+    <button id="mode-ai">AI 와 대결</button>
+  </div>
+
+  <div class="status">
+    <span class="turn-dot black" id="turn-dot"></span>
+    <span id="status-text">흑돌 차례</span>
+  </div>
+
+  <div class="board-wrap">
+    <canvas id="board" width="600" height="600" aria-label="오목판"></canvas>
+  </div>
+
+  <div class="controls">
+    <button id="undo">한 수 무르기</button>
+    <button id="reset">새 판</button>
+  </div>
+
+  <details>
+    <summary>Google 로그인 설정 방법</summary>
+    <p>이 게임은 Google Identity Services 를 사용하여 클라이언트 측 로그인만 수행합니다 (서버 없음). 사용하려면:</p>
+    <ol>
+      <li><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a> 에서 <b>OAuth 2.0 클라이언트 ID (Web)</b> 생성</li>
+      <li>승인된 자바스크립트 원본에 <code>http://localhost:8000</code> 등 게임을 서빙할 origin 추가</li>
+      <li>이 파일 상단 스크립트의 <code>GOOGLE_CLIENT_ID</code> 값을 발급받은 ID 로 교체</li>
+      <li>파일을 직접 더블클릭(<code>file://</code>)하면 Google 로그인이 차단됩니다 — 로컬 서버로 서빙하세요:
+        <pre>cd "C:\i see you"
+python -m http.server 8000
+# 브라우저에서 http://localhost:8000/gomoku.html</pre>
+      </li>
+    </ol>
+    <p>ID 미설정 / file:// 환경에서도 게임 자체는 정상 작동합니다 (로그인만 비활성화).</p>
+  </details>
+
+  <div class="footer">15×15 · 5목 승리 · 클릭으로 착수 · 통계는 브라우저 로컬에 저장됩니다</div>
+
+<script>
+// ============================================================
+// 설정: 본인의 Google OAuth 2.0 클라이언트 ID 로 교체하세요
+// ============================================================
+const GOOGLE_CLIENT_ID = '703212917951-elsradr8vt4iicv83ul43ecnol03lkqf.apps.googleusercontent.com';
+
+(() => {
+  const SIZE = 15;
+  const CANVAS = 600;
+  const PADDING = 20;
+  const CELL = (CANVAS - PADDING * 2) / (SIZE - 1);
+  const STONE_R = CELL * 0.42;
+
+  const EMPTY = 0, BLACK = 1, WHITE = 2;
+
+  const canvas = document.getElementById('board');
+  const ctx = canvas.getContext('2d');
+  const statusText = document.getElementById('status-text');
+  const turnDot = document.getElementById('turn-dot');
+  const btnUndo = document.getElementById('undo');
+  const btnReset = document.getElementById('reset');
+  const btnPvP = document.getElementById('mode-pvp');
+  const btnAI = document.getElementById('mode-ai');
+  const envWarning = document.getElementById('env-warning');
+
+  // Auth UI
+  const gsiBtn = document.getElementById('gsi-btn');
+  const avatar = document.getElementById('avatar');
+  const userName = document.getElementById('user-name');
+  const userStats = document.getElementById('user-stats');
+  const sep1 = document.getElementById('sep1');
+  const btnSwap = document.getElementById('swap-color');
+  const btnSignout = document.getElementById('signout');
+
+  let board, turn, history, gameOver, winLine, mode;
+  let user = null;      // { sub, name, picture, email }
+  let myColor = BLACK;  // logged-in user's color (only meaningful if user signed in)
+  let resultRecorded = false;
+
+  // ---- Auth ----
+  function decodeJwt(token) {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    try {
+      const payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const pad = payload.length % 4 ? '='.repeat(4 - payload.length % 4) : '';
+      return JSON.parse(decodeURIComponent(escape(atob(payload + pad))));
+    } catch (e) { return null; }
+  }
+
+  function loadUser() {
+    try {
+      const raw = localStorage.getItem('gomoku.user');
+      if (raw) user = JSON.parse(raw);
+    } catch (e) {}
+  }
+
+  function saveUser() {
+    if (user) localStorage.setItem('gomoku.user', JSON.stringify(user));
+    else localStorage.removeItem('gomoku.user');
+  }
+
+  function getStats(sub) {
+    try {
+      const raw = localStorage.getItem('gomoku.stats.' + sub);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return { wins: 0, losses: 0, draws: 0, games: 0 };
+  }
+
+  function saveStats(sub, stats) {
+    localStorage.setItem('gomoku.stats.' + sub, JSON.stringify(stats));
+  }
+
+  function recordResult(outcome) {
+    if (!user || resultRecorded) return;
+    resultRecorded = true;
+    const s = getStats(user.sub);
+    s.games += 1;
+    if (outcome === 'win') s.wins += 1;
+    else if (outcome === 'loss') s.losses += 1;
+    else s.draws += 1;
+    saveStats(user.sub, s);
+    renderAuthBar();
+  }
+
+  function handleCredentialResponse(resp) {
+    const claims = decodeJwt(resp.credential);
+    if (!claims) return;
+    user = {
+      sub: claims.sub,
+      name: claims.name || claims.email || 'Player',
+      picture: claims.picture || '',
+      email: claims.email || ''
+    };
+    saveUser();
+    renderAuthBar();
+  }
+
+  function signOut() {
+    if (window.google && google.accounts && google.accounts.id) {
+      try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+    }
+    user = null;
+    saveUser();
+    renderAuthBar();
+  }
+
+  function renderAuthBar() {
+    if (user) {
+      gsiBtn.classList.add('hidden');
+      avatar.classList.remove('hidden');
+      userName.classList.remove('hidden');
+      sep1.classList.remove('hidden');
+      userStats.classList.remove('hidden');
+      btnSwap.classList.remove('hidden');
+      btnSignout.classList.remove('hidden');
+      avatar.src = user.picture || '';
+      avatar.alt = user.name;
+      userName.textContent = user.name + ' (' + (myColor === BLACK ? '흑' : '백') + ')';
+      const s = getStats(user.sub);
+      userStats.textContent = `${s.games}전 ${s.wins}승 ${s.losses}패 ${s.draws}무`;
+    } else {
+      gsiBtn.classList.remove('hidden');
+      avatar.classList.add('hidden');
+      userName.classList.add('hidden');
+      sep1.classList.add('hidden');
+      userStats.classList.add('hidden');
+      btnSwap.classList.add('hidden');
+      btnSignout.classList.add('hidden');
+    }
+  }
+
+  function initGoogleSignIn() {
+    const issues = [];
+    if (!GOOGLE_CLIENT_ID) issues.push('GOOGLE_CLIENT_ID 가 설정되지 않았습니다. 파일 상단을 편집하세요.');
+    if (location.protocol === 'file:') issues.push('현재 file:// 로 열려 있어 Google 로그인이 차단됩니다. 로컬 서버를 통해 접속하세요.');
+    if (issues.length > 0) {
+      envWarning.classList.remove('hidden');
+      envWarning.innerHTML = '⚠️ Google 로그인 비활성화: <ul style="margin:6px 0 0 20px; padding:0;">' +
+        issues.map(i => '<li>' + i + '</li>').join('') + '</ul>';
+      gsiBtn.textContent = '로그인 사용 불가';
+      gsiBtn.style.color = '#888';
+      gsiBtn.style.padding = '8px 14px';
+      return;
+    }
+    if (!window.google || !google.accounts || !google.accounts.id) {
+      // GSI not loaded yet — retry shortly
+      setTimeout(initGoogleSignIn, 300);
+      return;
+    }
+    google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleCredentialResponse,
+      auto_select: false,
+    });
+    google.accounts.id.renderButton(gsiBtn, {
+      theme: 'filled_black',
+      size: 'medium',
+      text: 'signin_with',
+      shape: 'pill',
+    });
+  }
+
+  btnSignout.addEventListener('click', signOut);
+  btnSwap.addEventListener('click', () => {
+    myColor = (myColor === BLACK) ? WHITE : BLACK;
+    renderAuthBar();
+    updateStatus();
+  });
+
+  // ---- Game ----
+  function newGame() {
+    board = Array.from({ length: SIZE }, () => Array(SIZE).fill(EMPTY));
+    turn = BLACK;
+    history = [];
+    gameOver = false;
+    winLine = null;
+    resultRecorded = false;
+    render();
+    updateStatus();
+  }
+
+  function setMode(m) {
+    mode = m;
+    btnPvP.classList.toggle('active', m === 'pvp');
+    btnAI.classList.toggle('active', m === 'ai');
+    newGame();
+  }
+
+  function drawBoardLines() {
+    ctx.fillStyle = '#dcb35c';
+    ctx.fillRect(0, 0, CANVAS, CANVAS);
+    ctx.strokeStyle = '#3a2410';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < SIZE; i++) {
+      const p = PADDING + i * CELL;
+      ctx.beginPath(); ctx.moveTo(PADDING, p); ctx.lineTo(CANVAS - PADDING, p); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p, PADDING); ctx.lineTo(p, CANVAS - PADDING); ctx.stroke();
+    }
+    const stars = [[3,3],[3,11],[11,3],[11,11],[7,7],[3,7],[11,7],[7,3],[7,11]];
+    ctx.fillStyle = '#3a2410';
+    for (const [x, y] of stars) {
+      ctx.beginPath();
+      ctx.arc(PADDING + x * CELL, PADDING + y * CELL, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawStone(x, y, color, isLast) {
+    const cx = PADDING + x * CELL;
+    const cy = PADDING + y * CELL;
+    const grad = ctx.createRadialGradient(
+      cx - STONE_R * 0.4, cy - STONE_R * 0.4, STONE_R * 0.1,
+      cx, cy, STONE_R
+    );
+    if (color === BLACK) {
+      grad.addColorStop(0, '#666');
+      grad.addColorStop(1, '#000');
+    } else {
+      grad.addColorStop(0, '#fff');
+      grad.addColorStop(1, '#bbb');
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, STONE_R, 0, Math.PI * 2);
+    ctx.fill();
+    if (isLast) {
+      ctx.strokeStyle = '#c0392b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, STONE_R * 0.35, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  function drawWinLine() {
+    if (!winLine) return;
+    const [a, b] = winLine;
+    ctx.strokeStyle = '#c0392b';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(PADDING + a[0] * CELL, PADDING + a[1] * CELL);
+    ctx.lineTo(PADDING + b[0] * CELL, PADDING + b[1] * CELL);
+    ctx.stroke();
+  }
+
+  function render() {
+    drawBoardLines();
+    const last = history[history.length - 1];
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        if (board[y][x] !== EMPTY) {
+          const isLast = last && last.x === x && last.y === y;
+          drawStone(x, y, board[y][x], isLast && !gameOver);
+        }
+      }
+    }
+    drawWinLine();
+  }
+
+  function updateStatus() {
+    btnUndo.disabled = history.length === 0 || gameOver;
+    if (gameOver) {
+      const winnerColor = winLine ? board[winLine[0][1]][winLine[0][0]] : null;
+      if (winnerColor) {
+        const winName = winnerColor === BLACK ? '흑' : '백';
+        statusText.innerHTML = `<span class="winner">${winName}돌 승리!</span>`;
+        if (user) {
+          if (mode === 'ai' || mode === 'pvp') {
+            const userWon = winnerColor === myColor;
+            recordResult(userWon ? 'win' : 'loss');
+          }
+        }
+      } else {
+        statusText.textContent = '무승부';
+        if (user) recordResult('draw');
+      }
+      turnDot.style.visibility = 'hidden';
+    } else {
+      turnDot.style.visibility = 'visible';
+      turnDot.className = 'turn-dot ' + (turn === BLACK ? 'black' : 'white');
+      let label = (turn === BLACK ? '흑돌' : '백돌') + ' 차례';
+      if (user && turn === myColor) label += ' · 당신';
+      statusText.textContent = label;
+    }
+  }
+
+  const DIRS = [[1,0],[0,1],[1,1],[1,-1]];
+
+  function checkWin(x, y, color) {
+    for (const [dx, dy] of DIRS) {
+      let count = 1;
+      let ax = x, ay = y, bx = x, by = y;
+      let nx = x + dx, ny = y + dy;
+      while (inBounds(nx, ny) && board[ny][nx] === color) { count++; bx = nx; by = ny; nx += dx; ny += dy; }
+      nx = x - dx; ny = y - dy;
+      while (inBounds(nx, ny) && board[ny][nx] === color) { count++; ax = nx; ay = ny; nx -= dx; ny -= dy; }
+      if (count >= 5) return [[ax, ay], [bx, by]];
+    }
+    return null;
+  }
+
+  function inBounds(x, y) { return x >= 0 && x < SIZE && y >= 0 && y < SIZE; }
+
+  function place(x, y) {
+    if (gameOver) return false;
+    if (!inBounds(x, y) || board[y][x] !== EMPTY) return false;
+    board[y][x] = turn;
+    history.push({ x, y, color: turn });
+    const w = checkWin(x, y, turn);
+    if (w) {
+      winLine = w;
+      gameOver = true;
+    } else if (history.length === SIZE * SIZE) {
+      gameOver = true;
+    } else {
+      turn = (turn === BLACK) ? WHITE : BLACK;
+    }
+    render();
+    updateStatus();
+    return true;
+  }
+
+  canvas.addEventListener('click', (e) => {
+    if (gameOver) return;
+    if (mode === 'ai' && turn !== myColor) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const px = (e.clientX - rect.left) * scaleX;
+    const py = (e.clientY - rect.top) * scaleY;
+    const x = Math.round((px - PADDING) / CELL);
+    const y = Math.round((py - PADDING) / CELL);
+    if (place(x, y) && mode === 'ai' && !gameOver) {
+      setTimeout(aiMove, 150);
+    }
+  });
+
+  btnReset.addEventListener('click', newGame);
+
+  btnUndo.addEventListener('click', () => {
+    if (history.length === 0 || gameOver) return;
+    const steps = (mode === 'ai' && history.length >= 2) ? 2 : 1;
+    for (let i = 0; i < steps; i++) {
+      const m = history.pop();
+      if (!m) break;
+      board[m.y][m.x] = EMPTY;
+      turn = m.color;
+    }
+    gameOver = false;
+    winLine = null;
+    render();
+    updateStatus();
+  });
+
+  btnPvP.addEventListener('click', () => setMode('pvp'));
+  btnAI.addEventListener('click', () => setMode('ai'));
+
+  // ---- AI plays the color opposite to the user (default: AI=WHITE if user=BLACK) ----
+  function aiMove() {
+    if (gameOver) return;
+    const aiColor = (myColor === BLACK) ? WHITE : BLACK;
+    if (turn !== aiColor) return;
+    const move = findBestMove(aiColor);
+    if (move) place(move.x, move.y);
+  }
+
+  function findBestMove(color) {
+    const opp = color === BLACK ? WHITE : BLACK;
+    let best = null, bestScore = -Infinity;
+    const candidates = candidateCells();
+    for (const { x, y } of candidates) {
+      const offense = scoreAt(x, y, color);
+      const defense = scoreAt(x, y, opp);
+      const s = offense + defense * 0.9 + (Math.random() * 0.1);
+      if (s > bestScore) { bestScore = s; best = { x, y }; }
+    }
+    return best || { x: 7, y: 7 };
+  }
+
+  function candidateCells() {
+    const seen = new Set();
+    const out = [];
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        if (board[y][x] === EMPTY) continue;
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const nx = x + dx, ny = y + dy;
+            if (inBounds(nx, ny) && board[ny][nx] === EMPTY) {
+              const k = ny * SIZE + nx;
+              if (!seen.has(k)) { seen.add(k); out.push({ x: nx, y: ny }); }
+            }
+          }
+        }
+      }
+    }
+    if (out.length === 0) out.push({ x: 7, y: 7 });
+    return out;
+  }
+
+  function scoreAt(x, y, color) {
+    let total = 0;
+    for (const [dx, dy] of DIRS) {
+      total += linePattern(x, y, dx, dy, color);
+    }
+    return total;
+  }
+
+  function linePattern(x, y, dx, dy, color) {
+    let count = 1;
+    let openA = false, openB = false;
+    let nx = x + dx, ny = y + dy;
+    while (inBounds(nx, ny) && board[ny][nx] === color) { count++; nx += dx; ny += dy; }
+    if (inBounds(nx, ny) && board[ny][nx] === EMPTY) openA = true;
+    nx = x - dx; ny = y - dy;
+    while (inBounds(nx, ny) && board[ny][nx] === color) { count++; nx -= dx; ny -= dy; }
+    if (inBounds(nx, ny) && board[ny][nx] === EMPTY) openB = true;
+    const open = (openA ? 1 : 0) + (openB ? 1 : 0);
+    if (count >= 5) return 100000;
+    if (count === 4) return open === 2 ? 10000 : (open === 1 ? 1000 : 0);
+    if (count === 3) return open === 2 ? 500 : (open === 1 ? 50 : 0);
+    if (count === 2) return open === 2 ? 30 : (open === 1 ? 5 : 0);
+    if (count === 1) return open === 2 ? 2 : 0;
+    return 0;
+  }
+
+  // ---- Boot ----
+  loadUser();
+  renderAuthBar();
+  setMode('pvp');
+  initGoogleSignIn();
+})();
+</script>
+</body>
+</html>
